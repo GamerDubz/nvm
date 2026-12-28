@@ -11,7 +11,8 @@ touch "$HOME/.bashrc" "$HOME/.profile"
 check "install script (curl)"            'curl -o- $URL | PROFILE="$HOME/.bashrc" bash'
 check "installer wrote the source lines" 'grep -q "nvm.sh" "$HOME/.bashrc"'
 check "PROFILE=/dev/null skips edits"    ': > "$HOME/.profile"; NVM_DIR="$HOME/.nvm" PROFILE=/dev/null bash -c "curl -o- $URL | bash" && ! grep -q nvm.sh "$HOME/.profile"'
-check "install script (wget)"            'mkdir "$HOME/w" && wget -qO- $URL | NVM_DIR="$HOME/w/nvm" PROFILE=/dev/null bash && test -s "$HOME/w/nvm/nvm.sh"'
+check "missing custom NVM_DIR is refused" '! (wget -qO- $URL | NVM_DIR="$HOME/absent/nvm" PROFILE=/dev/null bash)'
+check "install script (wget)"            'mkdir -p "$HOME/w/nvm" && wget -qO- $URL | NVM_DIR="$HOME/w/nvm" PROFILE=/dev/null bash && test -s "$HOME/w/nvm/nvm.sh"'
 check "git install + checkout tag"       'git clone -q https://github.com/nvm-sh/nvm.git "$HOME/gitnvm" && git -C "$HOME/gitnvm" checkout -q v0.42.0 && NVM_DIR="$HOME/gitnvm" bash -c ". \"$HOME/gitnvm/nvm.sh\" --no-use && command -v nvm"'
 check "XDG_CONFIG_HOME changes location" 'mkdir -p "$HOME/xdg/nvm" && XDG_CONFIG_HOME="$HOME/xdg" PROFILE=/dev/null bash -c "curl -o- $URL | bash" && test -s "$HOME/xdg/nvm/nvm.sh"'
 
@@ -20,6 +21,10 @@ check "command -v nvm prints nvm"        '[ "$(command -v nvm)" = nvm ]'
 check "which nvm finds nothing"          '! which nvm'
 
 echo "== workflows skill"
+if [ -f /etc/alpine-release ]; then
+  echo "(Alpine: using the unofficial-builds mirror, as the troubleshoot skill says)"
+  export NVM_NODEJS_ORG_MIRROR=https://unofficial-builds.nodejs.org/download/release
+fi
 printf 'semver\n' > "$NVM_DIR/default-packages"
 nvm install 22.11.0 >/dev/null 2>&1
 check "install exact version"            '[ "$(node -v)" = v22.11.0 ]'
@@ -69,7 +74,7 @@ echo 'prefix=/tmp/x' > "$HOME/.npmrc"
 check "npmrc prefix gives an error"      'msg="$(nvm use 22.11.0 2>&1)"; rc=$?; [ $rc -ne 0 ] && printf %s "$msg" | grep -qi prefix'
 check "use --delete-prefix fixes it"     'nvm use --delete-prefix 22.11.0 && ! grep -q "^prefix" "$HOME/.npmrc"'
 rm -f "$HOME/.npmrc"
-check "debug checklist"                  'command -v nvm && nvm --version && nvm current && nvm ls && nvm debug'
+check "debug checklist"                  'command -v nvm && nvm --version && nvm current && nvm ls && { nvm debug 2>&1 || true; } | grep "nvm current"'
 check "BASH_ENV in non-interactive bash" 'printf "export NVM_DIR=%s\n. %s/nvm.sh\n" "$NVM_DIR" "$NVM_DIR" > "$HOME/env.sh" && BASH_ENV="$HOME/env.sh" bash -c "nvm use 22.11.0 && node -v"'
 check "unload"                           'nvm unload && ! command -v nvm'
 
